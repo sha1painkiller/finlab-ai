@@ -41,6 +41,7 @@ sim(
     *,
     end_date: Union[str, datetime.date, pd.Timestamp, None] = None,
     retain_initial_cash: bool = False,
+    limit_up_down: bool = False,
     metrics_only: bool = False,
     notification_enable: bool = False,
     line_access_token: str = ''
@@ -189,7 +190,7 @@ print(report.creturn.index[-1])  # last trading bar <= 2023-12-31
 #### retain_initial_cash
 - **Type:** `bool` (keyword-only)
 - **Default:** `False`
-- **Description:** *(v2.3.5)* Start the equity curve at the first position date (no earlier than the first available price), keeping leading days spent in cash or flat. `report.creturn`, CAGR, Sharpe and the stats start date then cover that full period; trades and resampling are unchanged. A start date that is not a trading day carries the preceding NAV forward. `False` trims leading unit-NAV rows, so the curve starts at the first day with a holding. Use it with a sliced position and `end_date` to compare strategies over the same fixed window.
+- **Description:** *(v2.3.5)* Start the equity curve at the first position date (no earlier than the first available price), keeping leading days spent in cash or flat. `report.creturn`, `daily_creturn`, the benchmark, CAGR, Sharpe and the stats start date (also with `metrics_only`) then cover that full period; trades and resampling are unchanged. A start date that is not a trading day carries the preceding NAV forward. `False` trims leading unit-NAV rows, so the curve starts at the first day with a holding. Use it with a sliced position and `end_date` to compare strategies over the same fixed window.
 
 ```python
 from finlab import data
@@ -202,6 +203,11 @@ report = sim(position.loc['2021-01-04':], resample='M',
              retain_initial_cash=True, end_date='2024-12-31', upload=False)
 print(report.creturn.index[0])  # 2021-01-04 (False: 2021-01-29, the first month-end rebalance)
 ```
+
+#### limit_up_down *(v2.3.13)*
+- **Type:** `bool` (keyword-only)
+- **Default:** `False`
+- **Description:** Taiwan ordinary shares only; other markets raise `ValueError`. When `True`, a stock locked limit-up for the whole day (one-price bar) skips the buy and that weight stays in cash; a stock locked limit-down keeps the holding and retries the sale on each following tradable bar at `trade_at_price`, stop-loss exits included. Uses raw OHLC, tick-rounded 7%/10% limits and official corporate-action limits; excludes the first five quoted sessions and non-four-digit share codes. Daily bars model only full-day locks, not order queues or intraday reopening. `False` leaves fills unchanged.
 
 #### metrics_only
 - **Type:** `bool` (keyword-only)
@@ -439,6 +445,32 @@ pos_b = pb[pb > 0].is_smallest(10)
 sim(pos_a, name="Momentum").to_html("momentum.html", title="Momentum")
 sim(pos_b, name="Value").to_html("value.html", title="Value")
 ```
+
+### Save a local strategy in Studio
+
+**Signature:** `report.upload(name=None, *, code=None)`
+
+- `name` (`str | None`, default `None`): upload target. Reusing the same name updates the same strategy. Studio's current strategy environment overrides this name; check that before uploading.
+- `code` (`str | None`, keyword-only, default `None`): the complete Python source, saved as one notebook code cell in that strategy. Omit it for a report-only upload that leaves existing code unchanged. No source is captured automatically.
+- Returns `True` on the normal local login path only after reading back the saved notebook and matching its version and source. An error dictionary can mean the report uploaded but program saving or verification failed. Reload Studio before retrying. Other execution environments may return a status dictionary; the result is never a strategy ID.
+
+Use the supported browser login (`python -m finlab login`) or its headless credentials; legacy API tokens cannot save code. If `code` is not accepted, upgrade FinLab. Before uploading, confirm the target name with the user's request; a same-name strategy's report and code will be updated. Do not invent a new deployment or schedule.
+
+Put the complete, reusable program in `strategy.py`, with a `report = sim(..., upload=False)` result. Keep login secrets and upload steps out of that file so Studio can run its saved code. Run your own file from a separate uploader:
+
+```python
+from pathlib import Path
+import runpy
+
+path = Path("strategy.py")
+source = path.read_text(encoding="utf-8")
+report = runpy.run_path(str(path))["report"]
+result = report.upload(name="My Momentum Strategy", code=source)
+if result is not True:
+    raise RuntimeError(result)
+```
+
+After creating or updating, open that exact strategy in [Studio](https://studio.finlab.finance/strategies), check its code against the selected local file, and reload to confirm it persists. Do not report that code was saved based on a report-only upload's `True`. Updating uses the same `name` and full updated source. The save service rejects notebook cell loss rather than discarding existing cells; preserve those in Studio or choose a separate name. No cloud deployment, schedule or broker order is created.
 
 ### Other Useful Methods
 

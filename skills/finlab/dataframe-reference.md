@@ -477,7 +477,7 @@ hold_until(
 - `trail_stop_activation` (float, optional, default=0, *v2.0.12*): Gain required before `trail_stop` arms (e.g. 0.1 = +10%); `0`/`None` arm immediately. Before activation, `stop_loss` and `take_profit` still apply; only `trail_stop` waits
 - `trade_at` (str, optional, default='close'): Price reference for stop/take profit ('close' or 'open')
 - `rank` (pd.DataFrame, optional): Ranking DataFrame for prioritizing entries when limit is reached (higher = priority)
-- `exit_mode` (str, keyword-only, default=`'state'`, *v2.2.1*): How dates missing from `exit` are treated. `'state'`: forward-fill `exit`, so a monthly exit condition blocks entries until the next publication. `'event'`: exit only on dates present in `exit`. Any other value raises `ValueError`. With `'state'`, `exit` must be sorted ascending (`exit.sort_index()`), otherwise `ValueError`
+- `exit_mode` (str, keyword-only, default=`'state'`, *v2.2.1*): How dates missing from `exit` are treated. `'state'`: forward-fill `exit`, so a monthly revenue exit blocks entries until the next release. `'event'`: exit only on `exit`'s own dates. A lazy `exit` is forward-filled first and acts as `'state'`; `.collect()` it for `'event'`. Any other value raises `ValueError`. With `'state'`, `exit` must be sorted ascending (`exit.sort_index()`), otherwise `ValueError`
 
 **Returns:**
 - Boolean FinlabDataFrame with positions (True indicates holding)
@@ -579,6 +579,8 @@ industry_rank(categories: list = None) -> FinlabDataFrame
 
 **Parameters:**
 - `categories` (list, optional): List of industry categories to consider. If None, uses the top-level themes in `data.get('security_industry_themes')` (names without `:`). Sub-themes such as `LED照明產業:封裝_模組` are used only when passed explicitly; a passed list replaces the default set
+
+On Taiwan stocks these are today's lists applied to every past date, so `sim()` warns `LookaheadWarning` (2.3.13+). `data.theme_members('security_industry_themes', at)` observations start 2026-10-25; earlier dates raise `DataError`.
 
 **Returns:**
 - FinlabDataFrame with industry-relative ranking scores (0 to 1)
