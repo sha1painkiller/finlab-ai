@@ -188,9 +188,19 @@ rsi = data.indicator("RSI", timeperiod=14)
 macd, macd_signal, macd_hist = data.indicator("MACD", fastperiod=12, slowperiod=26, signalperiod=9)
 ```
 
-Taiwan tables keep the exchange's units. Money in `monthly_revenue:*` and `financial_statement:*` is thousand TWD (千元): a monthly revenue of 214,752,761 is NT$214.75 billion. Prices and per-share figures are TWD; volumes and institutional net buys are shares. Income-statement fields of `financial_statement:*`, EPS included, cover that quarter alone, not the year to date. **Monthly revenue is dated when it is disclosed**, by the 10th of the following month: the row dated 2026-10-12 is September's revenue, so name the month it covers, not the month of its date. `data.describe("<TABLE>:<COLUMN>")` returns a field's catalog description.
+Before using a field, check its catalog guidance for units, reporting dates and symbol format. In Studio read the search tool's matched field notes. In Python inspect the search result directly, before slicing or converting it.
 
-**Macro tables are dated by release, too.** `tw_business_indicators:*` and `tw_business_indicators_details:*` rows carry the 國發會 release date, usually around the 27th: the 2026-09-29 row of `景氣對策信號(分)` is August's score. `tw_monetary_aggregates:年增率(%)` (columns `M1B`, `M2`) is indexed at the month-end of the release month: its 2026-09-30 row is August (M1B 6.65%, M2 6.79%, released by the central bank on 2026-09-23). Use these rows at their index date — another one-month shift only delays the signal. One month can hold two releases (2026-03-09 is January, 2026-03-30 is February), so do not relabel the index to months and drop duplicates.
+```python
+from finlab import data
+
+key = "monthly_revenue:當月營收"
+hits = data.search(key, market="tw")
+print(hits.attrs.get("usage", {}).get(key) or data.describe(key, market="tw")["category_description"])
+```
+
+With older packages or unannotated fields, check both the field and category descriptions. Never infer units from magnitude. Keep signal dates unchanged when relabelling reporting periods for charts. Taiwan income-statement figures cover one quarter. Prices and per-share figures use TWD, volumes and institutional net buys use shares.
+
+**Macro tables are dated by release.** `tw_business_indicators:*` and `tw_business_indicators_details:*` rows carry the 國發會 release date, usually around the 27th: the 2026-09-29 row of `景氣對策信號(分)` is August's score. `tw_monetary_aggregates:年增率(%)` (columns `M1B`, `M2`) is indexed at the month-end of the release month: its 2026-09-30 row is August (M1B 6.65%, M2 6.79%, released by the central bank on 2026-09-23). Use these rows at their index date — another one-month shift only delays the signal. One month can hold two releases (2026-03-09 is January, 2026-03-30 is February), so do not relabel the index to months and drop duplicates.
 
 **Filter by market/category using `data.universe()`:**
 
@@ -259,6 +269,10 @@ position = pb[close > close.average(60)].is_smallest(10)  # 10 lowest P/B above 
 entries = close > close.average(20)
 exits = close < close.average(60)
 position = entries.hold_until(exits, nstocks_limit=10, rank=-pb)
+
+# Lower turnover (v2.3.29+): hold 5, keep a held stock while it ranks in the top 15
+score = close / close.shift(60)
+position = score.rebalance('ME').priority_hold(n=5, keep=15)
 ```
 
 **Important:** Position DataFrame should have:
@@ -356,6 +370,9 @@ Placing broker orders is not covered by this skill: see the open-source [finlab-
 ## What's New (since v1.5.8)
 
 Short version pointers for features added in recent releases. Each reference file tags the exact API with `(vX.Y.Z)`.
+
+**v2.3.29** (2026-12-25)
+- `score.priority_hold(n=5, keep=15)`: hold up to `n` stocks and keep each one while it ranks in the top `keep`, for lower turnover than `is_largest(n)` — see [dataframe-reference.md](dataframe-reference.md)
 
 **v2.3.9** (2026-11-13)
 - `data.research(keyword, market=)` lists validated Factor Forge factors and their `data.get` keys without downloading — see [best-practices.md](best-practices.md)

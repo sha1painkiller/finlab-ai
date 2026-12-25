@@ -154,42 +154,13 @@ cond = close > sma60
 
 ---
 
-### rise
+### rise / fall
 
-Determines if values are rising compared to n periods before. Returns True if current value > value n periods ago.
+`rise(n)` is True where the value is higher than n periods ago; `fall(n)` where it is lower.
 
 **Signature:**
 ```python
 rise(n: int = 1) -> FinlabDataFrame
-```
-
-**Parameters:**
-- `n` (int, optional, default=1): Number of periods to compare
-
-**Returns:**
-- Boolean FinlabDataFrame indicating rising trends
-
-**Example:**
-```python
-from finlab import data
-
-close = data.get('price:收盤價')
-
-# Price higher than 10 days ago
-rising = close.rise(10)
-
-# Consecutive rising days
-consecutive_rise = close.rise().sustain(3)
-```
-
----
-
-### fall
-
-Determines if values are falling compared to n periods before. Returns True if current value < value n periods ago.
-
-**Signature:**
-```python
 fall(n: int = 1) -> FinlabDataFrame
 ```
 
@@ -197,7 +168,7 @@ fall(n: int = 1) -> FinlabDataFrame
 - `n` (int, optional, default=1): Number of periods to compare
 
 **Returns:**
-- Boolean FinlabDataFrame indicating falling trends
+- Boolean FinlabDataFrame
 
 **Example:**
 ```python
@@ -205,11 +176,11 @@ from finlab import data
 
 close = data.get('price:收盤價')
 
-# Price lower than 10 days ago
-falling = close.fall(10)
+rising = close.rise(10)    # Price higher than 10 days ago
+falling = close.fall(10)   # Price lower than 10 days ago
 
-# Avoid stocks in downtrend
-avoid = close.fall(20)
+# Consecutive rising days
+consecutive_rise = close.rise().sustain(3)
 ```
 
 ---
@@ -360,44 +331,18 @@ score.rank(axis=1, pct=True, valid=ratio.notna())
 
 ## Signal Detection Methods
 
-### is_entry
+### is_entry / is_exit
 
-Identifies entry signal points where the condition switches from False to True.
+`is_entry()` marks the rows where a condition switches from False to True; `is_exit()` marks where it switches from True to False.
 
 **Signature:**
 ```python
 is_entry() -> FinlabDataFrame
-```
-
-**Returns:**
-- Boolean FinlabDataFrame indicating entry signals
-
-**Example:**
-```python
-from finlab import data
-
-close = data.get('price:收盤價')
-
-# Condition: price in top 10
-position = close.is_largest(10)
-
-# Find days when stock enters top 10
-entry_signals = position.is_entry()
-```
-
----
-
-### is_exit
-
-Identifies exit signal points where the condition switches from True to False.
-
-**Signature:**
-```python
 is_exit() -> FinlabDataFrame
 ```
 
 **Returns:**
-- Boolean FinlabDataFrame indicating exit signals
+- Boolean FinlabDataFrame of entry or exit signals
 
 **Example:**
 ```python
@@ -408,8 +353,8 @@ close = data.get('price:收盤價')
 # Condition: price in top 10
 position = close.is_largest(10)
 
-# Find days when stock exits top 10
-exit_signals = position.is_exit()
+entry_signals = position.is_entry()  # Days a stock enters the top 10
+exit_signals = position.is_exit()    # Days a stock leaves the top 10
 ```
 
 ---
@@ -536,6 +481,34 @@ report = sim(pos_state, upload=False)
 ```
 
 `'event'` only sees the dates in the `exit` you pass. If `exit` was already combined with daily data (e.g. `exits | (close < close.average(60))`) or is lazy, it is already forward-filled and both modes give the same result — pass the raw low-frequency condition to get event semantics.
+
+---
+
+### priority_hold
+
+Holds up to `n` stocks by score, keeping each held stock while it ranks in the top `keep` (*v2.3.29*). Lower turnover than `is_largest(n)`, which re-picks the top `n` on every row.
+
+**Signature:**
+```python
+priority_hold(*, n: int = 5, keep: int = 15) -> FinlabDataFrame
+```
+
+**Returns:**
+- Float FinlabDataFrame of weights: `1 / n` per selected stock, 0 otherwise. Unfilled slots stay in cash
+
+**Example:**
+```python
+from finlab import data
+from finlab.backtest import sim
+
+close = data.get('etl:adj_close')
+
+# Rebalance the score first: holdings carry over from row to row
+score = (close / close.shift(60)).rebalance('ME')
+report = sim(score.priority_hold(n=5, keep=15))
+```
+
+A NaN score sells the stock. Raises `ValueError` unless `1 <= n <= keep` and dates are unique and ascending.
 
 ---
 
