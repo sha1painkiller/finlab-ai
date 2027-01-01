@@ -227,7 +227,7 @@ Use FinLabDataFrame methods to create boolean conditions:
 ```python
 from finlab import data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 pe = data.get('price_earning_ratio:本益比')
 roe = data.get('fundamental_features:ROE稅後')
 
@@ -256,7 +256,7 @@ Combine conditions with `&` (AND), `|` (OR), `~` (NOT):
 ```python
 from finlab import data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 pb = data.get('price_earning_ratio:股價淨值比')
 volume = data.get('price:成交股數')
 
@@ -288,7 +288,7 @@ position = score.rebalance('ME').priority_hold(n=5, keep=15)
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 # Basic backtest
@@ -336,7 +336,7 @@ Follow each backtest the user will review with one HTML file — the one FinLab 
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position, resample="M", upload=False)
