@@ -661,7 +661,7 @@ disposal_stock_filter = data.get("etl:disposal_stock_filter")
 full_cash_delivery_stock_filter = data.get("etl:full_cash_delivery_stock_filter")
 
 # Filter out KY stocks
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close > close.average(60)  # any boolean position
 
 sc = data.get("security_categories")
