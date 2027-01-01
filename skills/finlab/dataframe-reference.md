@@ -465,16 +465,17 @@ report = sim(position)
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
+quote = data.get('price:收盤價')
 rev = data.get('monthly_revenue:當月營收')
 
 entries = close > close.average(20)
 exits = rev < rev.average(3)            # monthly: only has publication dates
 
 # state: the exit condition persists until the next revenue release
-pos_state = entries.hold_until(exits, nstocks_limit=10, rank=-close)
+pos_state = entries.hold_until(exits, nstocks_limit=10, rank=-quote)
 # event: exit only on the publication date itself
-pos_event = entries.hold_until(exits, nstocks_limit=10, rank=-close, exit_mode='event')
+pos_event = entries.hold_until(exits, nstocks_limit=10, rank=-quote, exit_mode='event')
 
 print(pos_state.equals(pos_event))      # False - the two modes hold different stocks
 report = sim(pos_state, upload=False)
