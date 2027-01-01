@@ -123,7 +123,7 @@ rsi = data.indicator("RSI", strict=True, timeperiod=14)        # v2.2.4: also re
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 # Correct - get previous day's close
 prev_close = close.shift(1)
@@ -139,7 +139,7 @@ golden_cross = (sma20 > sma60) & (sma20.shift() < sma60.shift())
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 # ❌ WRONG
 prev_close = close.iloc[-2]  # DON'T USE THIS
@@ -176,7 +176,7 @@ with data.universe(whitelist=['2330', '2317', '2454']):
 from finlab import data
 from finlab.data import universe
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 eligible = universe.membership('TSE_OTC')
 position = close.pct_change(20)[eligible].is_largest(20)
 ```
@@ -244,7 +244,7 @@ Missing cells stay NaN. Research validation is not a return guarantee, and the p
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position, resample="M", upload=False)
@@ -266,7 +266,7 @@ When running several strategies in one session, name the files so they don't clo
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 # Monthly rebalancing
@@ -341,7 +341,7 @@ Never use `reindex()` or `reindex_like()`, including on final positions. Use `si
 import pandas as pd
 from finlab import data
 
-close = data.get("price:收盤價").loc["2024", ["2330", "2317"]]  # small slice: the loop is slow
+close = data.get("etl:adj_close").loc["2024", ["2330", "2317"]]  # small slice: the loop is slow
 sma60 = close.average(60)
 position = pd.DataFrame(False, index=close.index, columns=close.columns)
 
@@ -362,7 +362,7 @@ position = close > sma60
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 position = close > close.average(60)
 
@@ -399,7 +399,7 @@ rsi = data.indicator("RSI", adjust_price=True, timeperiod=14)
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 pe = data.get("price_earning_ratio:本益比")
 latest_pe = pe.iloc[-1]
@@ -486,7 +486,7 @@ if not result.passed:
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 # Select stocks in top 30% by momentum
 momentum = close / close.shift(60) - 1
@@ -563,7 +563,7 @@ industry_top = roe.industry_rank() > 0.8
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 sim(position, resample="M")
@@ -577,7 +577,7 @@ See [end_date](backtesting-reference.md#end_date) for the inclusive cutoff.
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 sim(position.loc['2020':], resample="M", end_date='2023-12-31')
@@ -592,7 +592,7 @@ import optuna
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 def run_strategy(params):
     """Strategy function that returns a report"""
@@ -621,7 +621,7 @@ print(f"Best params: {study.best_params}")
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 
 # Check how often the condition is True (on average across stocks)
 condition = close > close.average(60)
@@ -635,7 +635,7 @@ print(f"Average stocks meeting condition: {coverage:.1f}")
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 # Weekly
@@ -658,7 +658,7 @@ sim(position, resample=rev.index)
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 position = close.pct_change(20).is_largest(10)
 
 # Rebalance 7 days after each month-end
