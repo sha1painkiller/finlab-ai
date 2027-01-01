@@ -122,8 +122,8 @@ Market defaults as of v2.3.33 (`fee_ratio` / `tax_ratio`):
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
-position = close.is_largest(10)
+close = data.get('etl:adj_close')
+position = close.pct_change(20).is_largest(10)
 
 # 5% stop below the 60-day mean, 10% stop above it
 below_ma = close < close.average(60)
@@ -184,7 +184,7 @@ print(report.stop_loss)  # None: no single threshold to report
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position, resample="M", end_date="2023-12-31", upload=False)
@@ -200,7 +200,7 @@ print(report.creturn.index[-1])  # last trading bar <= 2023-12-31
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position.loc['2021-01-04':], resample='M',
@@ -333,7 +333,7 @@ Access individual metrics via the `Metrics` instance:
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position, resample="M", upload=False)
@@ -352,7 +352,7 @@ Returns a flat dictionary with all stats. Useful for batch access:
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 report = sim(position, resample="M", upload=False)
 
@@ -385,7 +385,7 @@ Returns a nested dictionary organized by category:
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 report = sim(position, resample="M", upload=False)
 
@@ -439,7 +439,7 @@ report.to_html(path: str, title: str | None = None) -> None
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 report = sim(position, resample="M", upload=False)
@@ -452,7 +452,7 @@ For multiple strategies in one session, use descriptive filenames and per-report
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 pb = data.get('price_earning_ratio:股價淨值比')
 pos_a = close.pct_change(20).is_largest(10)
 pos_b = pb[pb > 0].is_smallest(10)
@@ -493,7 +493,7 @@ After creating or updating, open that exact strategy in [Studio](https://studio.
 from finlab import data
 from finlab.backtest import sim
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 report = sim(position, resample="M", upload=False)
 
@@ -632,7 +632,7 @@ Create factors or indicators that will be used in your strategy.
 ```python
 from finlab import data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 revenue = data.get('monthly_revenue:當月營收')
 
 # Calculate moving averages
@@ -663,7 +663,7 @@ Define the DataFrame structure for your trading positions. The index should be a
 ```python
 from finlab import data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 volume = data.get('price:成交股數')
 revenue = data.get('monthly_revenue:當月營收')
 sma20 = close.average(20)
@@ -703,7 +703,7 @@ Test your strategy's performance and make adjustments as needed.
 ```python
 from finlab import backtest, data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 position = close.pct_change(20).is_largest(10)
 
 # Simple backtest
@@ -751,7 +751,7 @@ from finlab.exceptions import (
 logger = logging.getLogger(__name__)
 
 try:
-    close = data.get('price:收盤價')
+    close = data.get('etl:adj_close')
     position = close.pct_change(20).is_largest(10)
     report = backtest.sim(position, resample='M')
 except QuotaExceededError:
