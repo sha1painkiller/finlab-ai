@@ -219,7 +219,7 @@ from finlab import data
 from finlab.tools.factor_analysis import ic
 
 # Build factor and price
-factor = data.indicator('RSI')
+factor = data.indicator('RSI', adjust_price=True)
 adj_close = data.get('etl:adj_close')
 
 # Calculate IC (correlation coefficient)
@@ -265,7 +265,7 @@ from finlab import data
 from finlab.tools.factor_analysis import calc_metric
 
 # Build factor and price
-factor = data.indicator('RSI')
+factor = data.indicator('RSI', adjust_price=True)
 adj_close = data.get('etl:adj_close')
 
 # Calculate evaluation metric (default: correlation coefficient)
@@ -498,7 +498,7 @@ from finlab.tools.factor_analysis import ic
 import matplotlib.pyplot as plt
 
 # Calculate factor
-rsi = data.indicator('RSI')
+rsi = data.indicator('RSI', adjust_price=True)
 adj_close = data.get('etl:adj_close')
 
 # Calculate IC at multiple horizons

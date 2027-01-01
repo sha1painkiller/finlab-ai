@@ -50,7 +50,7 @@ pe = data.get("price_earning_ratio:本益比")
 position = pe.is_smallest(10)
 
 # Select top 15 stocks by highest momentum, where condition is met
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 momentum = close / close.shift(20) - 1
 condition = close > close.average(60)
 position = momentum[condition].is_largest(15)
@@ -58,19 +58,23 @@ position = momentum[condition].is_largest(15)
 
 **Note:** The DataFrame used with `is_smallest()`/`is_largest()` must have **float dtype**, not bool. If you have a boolean condition, apply it as a filter first.
 
+### ✅ Use Adjusted or Quoted Prices by Purpose
+
+**DO:** Use adjusted prices (`etl:adj_close`, `us_price:adj_close`) for returns and trends across splits and dividends. Use quoted prices (`price:收盤價`, `us_price:close`) for price levels and trading value.
+
 ### ✅ Use Correct Technical Indicator Syntax
 
-**DO:** Call `data.indicator()` without passing OHLCV data.
+**DO:** Call `data.indicator()` with `adjust_price=True` for technical signals; it defaults to unadjusted prices.
 
 ```python
 from finlab import data
 
 # Correct - no OHLCV parameters
-rsi = data.indicator("RSI", timeperiod=14)
+rsi = data.indicator("RSI", adjust_price=True, timeperiod=14)
 
 # Correct - multiple return values
 macd, macd_signal, macd_hist = data.indicator(
-    "MACD",
+    "MACD", adjust_price=True,
     fastperiod=12,
     slowperiod=26,
     signalperiod=9
@@ -78,7 +82,7 @@ macd, macd_signal, macd_hist = data.indicator(
 
 # Correct - Bollinger Bands
 upperband, middleband, lowerband = data.indicator(
-    "BBANDS",
+    "BBANDS", adjust_price=True,
     timeperiod=20,
     nbdevup=2.0,
     nbdevdn=2.0,
@@ -289,13 +293,12 @@ sim(position, resample=rev.index)
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
-
+quote = data.get("price:收盤價")
 # ❌ BAD
-condition = (close == 100.0)
+condition = (quote == 100.0)
 
 # ✅ GOOD - use a tolerance band
-condition = (close > 99.9) & (close < 100.1)
+condition = (quote > 99.9) & (quote < 100.1)
 ```
 
 ### ❌ Don't Manually Align FinLabDataFrame Frequencies
@@ -306,22 +309,26 @@ condition = (close > 99.9) & (close < 100.1)
 from finlab import data
 
 # Automatic PIT alignment
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 roe = data.get("fundamental_features:ROE稅後")
 position = (close > close.average(60)) & (roe > 0)
 ```
 
 The same pattern applies to pure quarterly factors: calculate them on the original string index first, then combine with daily conditions directly.
 
+<!-- us: net_income equity total_assets quote positive_equity roe roa -->
 ```python
 from finlab import data
 
-net_income = data.get("us_income_statement:net_income")
-equity = data.get("us_balance_sheet:total_stockholders_equity")
-close = data.get("us_price:adj_close")
+net_income = data.get('us_income_statement:net_income')
+equity = data.get('us_balance_sheet:total_stockholders_equity')
+quote = data.get('us_price:close')
 
-roe = net_income / equity
-position = (roe > 0.15) & (close > 5)  # reshape() handles filing-date alignment
+total_assets = data.get('us_balance_sheet:total_assets')
+roa = net_income / total_assets[total_assets > 0]
+positive_equity = equity[equity > 0]
+roe = net_income / positive_equity
+position = (roe > 0.15) & (roa > 0.02) & (quote > 5)  # reshape() handles filing-date alignment
 ```
 
 Never use `reindex()` or `reindex_like()`, including on final positions. Use `sim(position, resample=...)` for rebalance schedules and `.index_str_to_date()` only to inspect dates.
@@ -372,7 +379,7 @@ position = position & is_regular
 
 ### ❌ Don't Pass OHLCV to Technical Indicators
 
-**Reason:** `data.indicator()` automatically uses correct price data.
+**Reason:** `data.indicator()` loads OHLCV internally.
 
 ```python
 from finlab import data
@@ -382,7 +389,7 @@ close = data.get("price:收盤價")
 rsi = data.indicator("RSI", close, timeperiod=14)  # ERROR
 
 # ✅ CORRECT
-rsi = data.indicator("RSI", timeperiod=14)  # Automatically uses close
+rsi = data.indicator("RSI", adjust_price=True, timeperiod=14)
 ```
 
 ### ❌ Don't Use Boolean Indexing with Mismatched Indices
@@ -436,7 +443,7 @@ df.index = new_index  # NEVER DO THIS
 
 ### ✅ Let FinLab Handle Alignment and Rebalancing
 
-Use `sales_to_price = eps_sales / close` directly. Never use `reindex()` or `reindex_like()`, including on final positions. Set schedules through `sim(position, resample="M")` or `sim(position, resample=rev)` for revenue releases. Calculate quarterly `shift(4)` or `rolling(4)` before combining with daily prices. Do not overwrite financial indices, backfill future observations, or bypass alignment through pandas/NumPy. Inspect types and consult the dataframe reference if an operation fails.
+Use `sales_to_price = eps_sales / data.get("price:收盤價")` directly. Never use `reindex()` or `reindex_like()`, including on final positions. Set schedules through `sim(position, resample="M")` or `sim(position, resample=rev)` for revenue releases. Calculate quarterly `shift(4)` or `rolling(4)` before combining with daily prices. Do not overwrite financial indices, backfill future observations, or bypass alignment through pandas/NumPy. Inspect types and consult the dataframe reference if an operation fails.
 
 ### ✅ Use `verify_strategy()` to Auto-Detect Lookahead Bias
 
@@ -450,7 +457,7 @@ from finlab import data
 from finlab.backtest import sim
 
 def my_strategy():
-    close = data.get('price:收盤價')
+    close = data.get('etl:adj_close')
     pb = data.get('price_earning_ratio:股價淨值比')
     position = pb[close > close.average(60)].is_smallest(10)
     return sim(position, resample='M', upload=False)
@@ -494,7 +501,7 @@ When using `fillna()` before ranking (e.g. to compute indicators like SLOPE), th
 import talib
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 ratio = close / close.shift(5)
 # fillna(1) needed for SLOPE, but those cells shouldn't count in rank
 score = ratio.fillna(1).apply(lambda s: talib.LINEARREG_SLOPE(s, timeperiod=5))
@@ -521,7 +528,7 @@ position = pb[liquid_stocks].is_smallest(15)
 ```python
 from finlab import data
 
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 pb = data.get("price_earning_ratio:股價淨值比")
 
 # Define entry and exit signals
@@ -763,7 +770,7 @@ print(pd.DataFrame(rows))
    from finlab import data
 
    # Step 1: Fetch data
-   close = data.get("price:收盤價")
+   close = data.get("etl:adj_close")
    print(close.head())
 
    # Step 2: Create condition
@@ -771,7 +778,8 @@ print(pd.DataFrame(rows))
    print(condition.head())
 
    # Step 3: Select stocks
-   position = close[condition].is_largest(10)
+   quote = data.get("price:收盤價")
+   position = quote[condition].is_largest(10)
    print(position.head())
    ```
 
@@ -812,7 +820,7 @@ from finlab import data
 from finlab.backtest import sim
 
 # Fetch data
-close = data.get("price:收盤價")
+close = data.get("etl:adj_close")
 pb = data.get("price_earning_ratio:股價淨值比")
 volume = data.get("price:成交股數")
 

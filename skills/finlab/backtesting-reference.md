@@ -8,7 +8,7 @@ The FinLab backtesting framework allows you to simulate trading strategies using
 
 ## backtest.sim
 
-Simulate the equity curve of a stock portfolio based on its position history and market data. This function supports various parameters for rebalancing frequency, transaction costs, stop loss/take profit, and notification via Line.
+Simulate the equity curve of a stock portfolio based on its position history and market data. Set the rebalancing frequency, transaction costs, stop loss and take profit as needed. In a parameter sweep, a fully cached prefetch stays quiet. Downloads still show progress.
 
 **Import:**
 ```python
@@ -19,12 +19,12 @@ from finlab import backtest
 ```python
 sim(
     position: Union[pd.DataFrame, pd.Series],
-    resample: Union[str, None] = None,
+    resample: Union[str, pd.DatetimeIndex, pd.DataFrame, pd.Series, list[datetime.datetime], None] = None,
     resample_offset: Union[str, None] = None,
     trade_at_price: Union[str, pd.DataFrame] = 'close',
     position_limit: float = 1,
     fee_ratio: Union[float, None] = None,   # None -> market default (TW: 1.425/1000)
-    tax_ratio: Union[float, None] = None,   # None -> market default (TW: 3/1000)
+    tax_ratio: Union[float, Mapping[str, float], None] = None,   # None -> market default (TW: by security, see below)
     name: str = '未命名',
     stop_loss: Union[float, pd.DataFrame, None] = None,
     take_profit: Union[float, pd.DataFrame, None] = None,
@@ -43,11 +43,8 @@ sim(
     retain_initial_cash: bool = False,
     limit_up_down: bool = False,
     no_fill_on_missing_price: bool = False,
-    rebalance_dates: Union[pd.DatetimeIndex, None] = None,
+    daily_exit: bool = False,
     metrics_only: bool = False,
-    data_progress: Literal['display', 'silent'] = 'display',
-    notification_enable: bool = False,
-    line_access_token: str = ''
 ) -> Union[report.Report, Metrics]   # Metrics when metrics_only=True
 ```
 
@@ -59,9 +56,9 @@ sim(
 - **Description:** A pandas DataFrame or Series representing the buy/sell signals (True indicates holding, False indicates no position). For short positions, negative values can be used. The index should be a DatetimeIndex, and the columns should represent stock IDs.
 
 #### resample
-- **Type:** `Union[str, None]`
+- **Type:** `Union[str, pd.DatetimeIndex, DataFrame, Series, None]`
 - **Default:** `None`
-- **Description:** Trading frequency or rebalancing dates specification. It can be a string (e.g., 'D', 'W', 'M'), a DataFrame, Series, or None. When None, rebalancing only occurs on dates where the position changes (it does not rebalance daily).
+- **Description:** Pass a frequency such as `'M'` or the signal dates. For “pick 20 stocks once a year and hold for a year”, use `sim(position, resample=yearly_dates)`. By default, changes to the daily list between those dates do not trigger trades. Stops still apply. With `resample=None`, any change to the list rebalances the whole portfolio.
 
 #### resample_offset
 - **Type:** `Union[str, None]`
@@ -84,16 +81,20 @@ sim(
 - **Description:** Commission fee ratio applied during trades. When not explicitly provided, `sim()` consults the target `Market` for its default instead of hardcoding TW-market values, so US/CB backtests use the correct fee schedule automatically.
 
 #### tax_ratio
-- **Type:** `Union[float, None]`
-- **Default:** `None` → market-specific *(v1.5.9)*, see table below
-- **Description:** Transaction tax ratio applied when selling stocks. Resolved from the active `Market` when omitted.
+- **Type:** `Union[float, Mapping[str, float], None]`
+- **Default:** `None` → market-specific *(v1.5.9)* — US: `0`; TW: by the security sold and the sale date, so stocks and ETFs can share one portfolio:
+  - Stocks 0.3%; ETFs (leveraged and inverse included), ETNs and depositary receipts 0.1%; REITs 0
+  - Bond ETFs 0 from 2017, actively managed bond ETFs 0 from 2027; 0.1% before
+- **Description:** Transaction tax ratio applied to sales. Leave it out for Taiwan ETFs: `tax_ratio=3/1000` overcharges them. A number applies to every security. A dict such as `{'0050': 0.001}` sets only the symbols it names. `report.tax_ratio` is one number, the average by traded value when ratios differ.
+- **finlab 2.3.32 and earlier:** TW charges 0.3% on everything and only a number is accepted; pass the ETF ratio above as one number, e.g. `tax_ratio=0.001`. Pass `tax_ratio=0.003` on later versions to reproduce those results.
 
-Market defaults as of v2.3.12 (`fee_ratio` / `tax_ratio`):
+Market defaults as of v2.3.33 (`fee_ratio` / `tax_ratio`):
 
 | Market | Stocks | Funds/ETFs (`*FundMarket`) |
 |---|---|---|
-| TW (`TWMarket`, `ROTCMarket`) | `0.001425` / `0.003` | — |
-| TW CB (`TWCBMarket`) | `0.001425` / `0.001` | — |
+| TW (`TWMarket`) | `0.001425` / by security and sale date, see above (`0.003` through 2.3.32) | — |
+| TW emerging (`ROTCMarket`) | `0.001425` / `0.003` | — |
+| TW CB (`TWCBMarket`) | `0.001425` / `0` from 2010, `0.001` before (`0.001` throughout in 2.3.32 and earlier) | — |
 | US | `0` / `0` | `0` / `0` |
 | HK | `0.001` / `0.002` | `0.001` / `0` |
 | KR | `0.00015` / `0.002` | `0.00015` / `0` |
@@ -217,20 +218,16 @@ print(report.creturn.index[0])  # 2021-01-04 (False: 2021-01-29, the first month
 - **Default:** `False`
 - **Description:** When `True`, missing `trade_at_price` prices prevent fills: a sale keeps its shares and tied-up funds until the first tradable bar; a skipped buy stays in cash until the next rebalance. Other stocks cannot use proceeds from an unfilled sale; a stock selected again continues holding. Delisting handling is unchanged. Not supported for futures. `False` preserves the existing fill behavior.
 
-#### rebalance_dates *(v2.3.20)*
-- **Type:** `Union[pd.DatetimeIndex, None]` (keyword-only)
-- **Default:** `None`
-- **Description:** Signal dates for incremental, long-only boolean holdings; requires `resample=None`. The first signal and supplied dates reset equal-weight slot budgets, with fills on the next trading bar. Between resets, exits leave cash, continuing holdings keep their share counts, and reentries use their slot budget from the last reset, capped by available cash; a symbol not selected at the last reset has no budget until a reset selects it. Automatically enables `no_fill_on_missing_price`: missing-price sales wait and cannot fund buys. Not supported for futures. `None` keeps existing rebalancing behavior.
+#### daily_exit *(v2.3.30)*
+- **Type:** `bool` (keyword-only)
+- **Default:** `False`
+- **Description:** Use `sim(daily_position, resample='M', daily_exit=True)` only when the strategy calls for daily exits and same-period reentries between scheduled selections. Supply a frequency or dates and a long-only boolean position. The first signal and each rebalance reset equal-weight budgets. A stock that leaves the list is sold for cash. If it returns before the next rebalance, it can buy back only up to its budget and available cash. Other stocks keep their shares. A stock without a budget waits for the next selection. Signals fill on the next trading day. Missing-price sales wait and cannot fund purchases. Futures are unsupported.
+- **Compatibility:** Check `'daily_exit' in inspect.signature(sim).parameters` before using this option on older installations. From 2.3.20, versions without it use `sim(daily_position, resample=None, rebalance_dates=dates)` with explicit dates for the same exits and reentries. This legacy keyword is deprecated on versions with `daily_exit`.
 
 #### metrics_only
 - **Type:** `bool` (keyword-only)
 - **Default:** `False`
 - **Description:** Return a `Metrics` object (same type as `report.metrics`) without constructing a full `Report`. Faster for parameter sweeps; return-series metrics such as CAGR, Sharpe ratio and max drawdown remain available.
-
-#### data_progress *(v2.3.20)*
-- **Type:** `Literal['display', 'silent']` (keyword-only)
-- **Default:** `'display'`
-- **Description:** `'silent'` hides data-prefetch cache/download progress only; user output, warnings, errors and download-usage messages remain visible. `'display'` keeps the usual progress display. Data reads and backtest calculations are unchanged.
 
 ### Returns
 
@@ -565,7 +562,7 @@ report.to_html("report.html")
 ```python
 from finlab import data, backtest
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 pb = data.get('price_earning_ratio:股價淨值比')
 
 # Define entry and exit conditions
@@ -605,7 +602,7 @@ Gather the necessary data using `data.get()`, including historical prices, volum
 ```python
 from finlab import data
 
-close = data.get('price:收盤價')
+close = data.get('etl:adj_close')
 volume = data.get('price:成交股數')
 revenue = data.get('monthly_revenue:當月營收')
 ```
@@ -628,7 +625,7 @@ Create factors or indicators that will be used in your strategy.
 **Important Notes:**
 - Do not use `==` for floating point comparisons; compare within a tolerance band ([example](best-practices.md#-dont-use--for-float-comparisons))
 - Be cautious with `&` and `|` operators; ensure proper parentheses to avoid precedence issues
-- Never use `reindex()` or `reindex_like()`, including on final positions; use `sim(position, resample=...)` for schedules. FinlabDataFrame arithmetic, comparisons and boolean indexing automatically align dates and stock columns, including quarterly financial statements versus daily prices. For example, use `sales_to_price = eps_sales / close` directly.
+- Never use `reindex()` or `reindex_like()`, including on final positions; use `sim(position, resample=...)` for schedules. FinlabDataFrame arithmetic, comparisons and boolean indexing automatically align dates and stock columns, including quarterly financial statements versus daily prices. For example, use `sales_to_price = eps_sales / data.get("price:收盤價")` directly.
 - Do not use for loops to iterate over rows or columns. Use vectorized operations instead
 
 **Example:**
